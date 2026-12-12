@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { useStore } from "@/store"
 import { api } from "@/services/api"
 import { useToast } from "@/hooks/use-toast"
-import { Play, Mail, Lock, User, Eye, EyeOff } from "lucide-react"
+import { Play, Mail, Lock, User, Eye, EyeOff, AlertTriangle } from "lucide-react"
 
 export function Register() {
   const navigate = useNavigate()
@@ -21,19 +21,25 @@ export function Register() {
   const [confirmPassword, setConfirmPassword] = React.useState("")
   const [showPassword, setShowPassword] = React.useState(false)
   const [isLoading, setIsLoading] = React.useState(false)
+  const [error, setError] = React.useState("")
   
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!email || !password || !name) return
     if (password !== confirmPassword) {
-      toast({ title: "Error", description: "Passwords do not match", variant: "destructive" })
+      const errMsg = "Passwords do not match"
+      setError(errMsg)
+      toast({ title: "Error", description: errMsg, variant: "destructive" })
       return
     }
     if (password.length < 8) {
-      toast({ title: "Error", description: "Password must be at least 8 characters", variant: "destructive" })
+      const errMsg = "Password must be at least 8 characters"
+      setError(errMsg)
+      toast({ title: "Error", description: errMsg, variant: "destructive" })
       return
     }
     
+    setError("")
     setIsLoading(true)
     try {
       const response = await api.register(email, password, name)
@@ -42,10 +48,14 @@ export function Register() {
         toast({ title: "Account Created!", description: "Welcome to Clipper!" })
         navigate('/editor')
       } else {
-        toast({ title: "Error", description: response.error || "Registration failed", variant: "destructive" })
+        const errMsg = response.error || "Registration failed"
+        setError(errMsg)
+        toast({ title: "Error", description: errMsg, variant: "destructive" })
       }
     } catch (error: any) {
-      toast({ title: "Error", description: error.response?.data?.error || "Registration failed", variant: "destructive" })
+      const errMsg = error.response?.data?.error || "Registration failed"
+      setError(errMsg)
+      toast({ title: "Error", description: errMsg, variant: "destructive" })
     } finally {
       setIsLoading(false)
     }
@@ -63,6 +73,12 @@ export function Register() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div className="p-3 bg-destructive/10 border border-destructive/20 rounded-lg text-sm text-destructive flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                {error}
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="name">Name</Label>
               <div className="relative">

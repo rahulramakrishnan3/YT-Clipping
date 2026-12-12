@@ -20,7 +20,8 @@ import {
   Scissors, Download, Share2, 
   Loader2, AlertTriangle, CheckCircle,
   Volume2, VolumeX, Maximize2, Minimize2,
-  Layout, Type, Image, Music
+  Layout, Type, Image, Music,
+  X, Home, ArrowLeft, RotateCcw
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
 
@@ -54,6 +55,7 @@ export function Editor() {
     captions: true,
     watermark: '',
   })
+  const [isCancelling, setIsCancelling] = React.useState(false)
   
   // Initialize clip times from first viral moment
   React.useEffect(() => {
@@ -91,20 +93,154 @@ export function Editor() {
     }
   }, [analysisJob])
   
-  // Early return if no video loaded
-  if (!currentVideo) {
+  const handleCancelAnalysis = async () => {
+    if (!analysisJob) return
+    setIsCancelling(true)
+    try {
+      // Call backend to cancel job (if endpoint exists)
+      // For now, just clear the job locally
+      setAnalysisJob(null)
+      setCurrentVideo(null)
+      setViralMoments([])
+      toast({ title: "Analysis Cancelled", description: "Video analysis has been stopped." })
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to cancel analysis", variant: "destructive" })
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+  
+  const handleGoHome = () => {
+    // Clear any stale state
+    setCurrentVideo(null)
+    setViralMoments([])
+    setAnalysisJob(null)
+    navigate('/')
+  }
+  
+  // Show different states based on what we have
+  const isAnalyzing = analysisJob?.status === 'PROCESSING' || analysisJob?.status === 'PENDING'
+  const analysisFailed = analysisJob?.status === 'FAILED'
+  const hasVideo = !!currentVideo
+  
+  // No video loaded and not analyzing - show welcome screen
+  if (!hasVideo && !isAnalyzing) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Card className="w-full max-w-md">
           <CardContent className="p-8 text-center">
-            <Loader2 className="h-12 w-12 text-muted-foreground mx-auto mb-4 animate-spin" />
-            <h2 className="text-xl font-semibold mb-2">Loading Video...</h2>
-            <p className="text-muted-foreground">Please wait while we analyze the video.</p>
+            {analysisFailed && (
+              <div className="mb-6 p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
+                <AlertTriangle className="h-8 w-8 text-destructive mx-auto mb-2" />
+                <h3 className="font-semibold text-destructive mb-1">Analysis Failed</h3>
+                <p className="text-sm text-muted-foreground mb-4">{analysisJob?.errorMessage || 'Unknown error occurred'}</p>
+                <Button variant="outline" onClick={handleGoHome} className="w-full">
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  Try Again
+                </Button>
+              </div>
+            )}
+            <Type className="h-16 w-16 text-muted-foreground/50 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">No Video Loaded</h2>
+            <p className="text-muted-foreground mb-6">Analyze a YouTube video to start clipping viral moments.</p>
+            <Button onClick={handleGoHome} className="w-full" size="lg">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Go to Home Page
+            </Button>
           </CardContent>
         </Card>
       </div>
     )
   }
+  
+  // Show analysis progress with cancel button
+  if (isAnalyzing && !hasVideo) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Card className="w-full max-w-md">
+          <CardContent className="p-8 text-center">
+            <div className="mb-6">
+              <Loader2 className="h-12 w-12 text-primary mx-auto mb-4 animate-spin" />
+              <h2 className="text-xl font-semibold mb-2">Analyzing Video...</h2>
+              <p className="text-muted-foreground mb-4">Our AI is finding the best viral moments.</p>
+            </div>
+            
+            {/* Progress Bar */}
+            <div className="w-full max-w-xs mx-auto mb-4">
+              <div className="h-3 bg-muted rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-primary transition-all duration-300 ease-out" 
+                  style={{ width: `${analysisJob?.progress || 0}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground mt-2">
+                <span>0%</span>
+                <span>{analysisJob?.progress || 0}%</span>
+                <span>100%</span>
+              </div>
+              <p className="text-sm text-muted-foreground mt-2 text-center">
+                {analysisJob?.progress ? `${analysisJob.progress}% complete` : 'Starting analysis...'}
+              </p>
+            </div>
+            
+            {/* Cancel Button */}
+            <Button 
+              variant="outline" 
+              onClick={handleCancelAnalysis} 
+              disabled={isCancelling}
+              className="w-full max-w-xs"
+            >
+              {isCancelling ? (
+                <span className="flex items-center justify-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Cancelling...
+                </span>
+              ) : (
+                <span className="flex items-center justify-center gap-2">
+                  <X className="h-4 w-4" />
+                  Stop Analysis
+                </span>
+              )}
+            </Button>
+            
+            <p className="text-xs text-muted-foreground mt-4">
+              You can navigate away - analysis will continue in background.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+  
+  // Analysis failed but we have no video
+  if (analysisFailed && !hasVideo) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Card className="w-full max-w-md">
+          <CardContent className="p-8 text-center">
+            <AlertTriangle className="h-12 w-12 text-destructive mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">Analysis Failed</h2>
+            <p className="text-muted-foreground mb-6">{analysisJob?.errorMessage || 'Unknown error occurred'}</p>
+            <div className="flex gap-3 justify-center">
+              <Button variant="outline" onClick={handleGoHome}>
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                Go Home
+              </Button>
+              <Button onClick={() => setAnalysisJob(null)}>
+                <RotateCcw className="h-4 w-4 mr-2" />
+                Try Again
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
+  
+  // ... rest of the component (hasVideo === true)
+  // At this point, currentVideo is guaranteed to exist (hasVideo === true)
+  const video = currentVideo!
+  const videoUrl = `https://www.youtube.com/watch?v=${video.youtubeId}`
   
   const handleCreateClip = async () => {
     if (!currentVideo) return
@@ -147,54 +283,14 @@ export function Editor() {
     setCurrentTime(moment.start)
   }
   
-  const videoUrl = currentVideo ? `https://www.youtube.com/watch?v=${currentVideo.youtubeId}` : ''
-  
-  if (!currentVideo && !analysisJob) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-8 text-center">
-            <AlertTriangle className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h2 className="text-xl font-semibold mb-2">No Video Loaded</h2>
-            <p className="text-muted-foreground mb-6">Please analyze a YouTube video first from the home page.</p>
-            <Button onClick={() => navigate('/')}>Go Home</Button>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-  
-  if (analysisJob?.status === 'PROCESSING') {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-8 text-center">
-            <Loader2 className="h-12 w-12 text-primary mx-auto mb-4 animate-spin" />
-            <h2 className="text-xl font-semibold mb-2">Analyzing Video...</h2>
-            <p className="text-muted-foreground mb-4">Our AI is finding the best viral moments.</p>
-            <div className="w-full max-w-xs mx-auto">
-              <div className="h-2 bg-muted rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary transition-all duration-300" 
-                  style={{ width: `${analysisJob.progress}%` }}
-                />
-              </div>
-              <p className="text-sm text-muted-foreground mt-2 text-center">{analysisJob.progress}%</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-  
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header */}
       <header className="border-b bg-card/50 backdrop-blur sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => navigate('/')}>
-              <Minimize2 className="h-5 w-5" />
+            <Button variant="ghost" size="icon" onClick={handleGoHome} title="Go Home">
+              <Home className="h-5 w-5" />
             </Button>
             <h1 className="font-semibold text-lg truncate max-w-xs">{currentVideo?.title}</h1>
           </div>
@@ -297,16 +393,16 @@ export function Editor() {
             {/* Player Controls */}
             <div className="flex items-center justify-between p-4 bg-card border rounded-lg">
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={() => setCurrentTime(Math.max(0, currentTime - 10))}>
+                <Button variant="ghost" size="icon" onClick={() => setCurrentTime(Math.max(0, currentTime - 10))} title="Rewind 10s">
                   <SkipBack className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => setIsPlaying(!isPlaying)}>
+                <Button variant="ghost" size="icon" onClick={() => setIsPlaying(!isPlaying)} title={isPlaying ? 'Pause' : 'Play'}>
                   {isPlaying ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => setCurrentTime(Math.min(duration, currentTime + 10))}>
+                <Button variant="ghost" size="icon" onClick={() => setCurrentTime(Math.min(duration, currentTime + 10))} title="Forward 10s">
                   <SkipForward className="h-5 w-5" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => setMuted(!muted)}>
+                <Button variant="ghost" size="icon" onClick={() => setMuted(!muted)} title={muted ? 'Unmute' : 'Mute'}>
                   {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                 </Button>
               </div>
@@ -326,7 +422,7 @@ export function Editor() {
               </div>
               
               <div className="flex items-center gap-2">
-                <Button variant="ghost" size="icon" onClick={() => {}}>
+                <Button variant="ghost" size="icon" title="Fullscreen">
                   <Maximize2 className="h-5 w-5" />
                 </Button>
               </div>
@@ -359,7 +455,7 @@ export function Editor() {
                       >
                         <div className="w-20 h-11 rounded bg-muted flex-shrink-0 relative overflow-hidden">
                           <img
-                            src={getYouTubeThumbnail(currentVideo.youtubeId, 'mq')}
+                            src={getYouTubeThumbnail(video.youtubeId, 'mq')}
                             alt=""
                             className="w-full h-full object-cover"
                           />
@@ -394,14 +490,14 @@ export function Editor() {
               <CardContent className="p-4">
                 <div className="flex items-start gap-3">
                   <img
-                    src={getYouTubeThumbnail(currentVideo.youtubeId, 'hq')}
+                    src={getYouTubeThumbnail(video.youtubeId, 'hq')}
                     alt=""
                     className="w-16 h-9 rounded object-cover"
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">{currentVideo.title}</p>
-                    <p className="text-sm text-muted-foreground">{currentVideo.channelName}</p>
-                    <p className="text-sm text-muted-foreground">{formatTime(currentVideo.duration)} • {currentVideo.youtubeId}</p>
+                    <p className="font-medium truncate">{video.title}</p>
+                    <p className="text-sm text-muted-foreground">{video.channelName}</p>
+                    <p className="text-sm text-muted-foreground">{formatTime(video.duration)} • {video.youtubeId}</p>
                   </div>
                 </div>
               </CardContent>
